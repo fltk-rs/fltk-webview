@@ -16,58 +16,61 @@
 }
 @end
 
-void add_nsmenu(bool val) {
-  if (val) {
-    id menubar = [[NSMenu alloc] initWithTitle:@""];
-    id editMenu = [[NSMenu alloc] initWithTitle:@"Edit"];
-    id editMenuItem = [NSMenuItem alloc];
-    [editMenuItem setSubmenu:editMenu];
-    [menubar addItem:editMenuItem];
-
-    id item = [[NSMenuItem alloc] initWithTitle:@""
-                                         action:@selector(hide:)
-                                  keyEquivalent:@"h"];
-
-    id appMenu = [NSMenu alloc];
-    [appMenu addItem:item];
-
-    item = [[NSMenuItem alloc] initWithTitle:@"Cut"
-                                      action:@selector(cut:)
-                               keyEquivalent:@"x"];
-    [editMenu addItem:item];
-
-    item = [[NSMenuItem alloc] initWithTitle:@"Copy"
-                                      action:@selector(copy:)
-                               keyEquivalent:@"c"];
-    [editMenu addItem:item];
-
-    item = [[NSMenuItem alloc] initWithTitle:@"Paste"
-                                      action:@selector(paste:)
-                               keyEquivalent:@"v"];
-    [editMenu addItem:item];
-
-    item = [[NSMenuItem alloc] initWithTitle:@"Select All"
-                                      action:@selector(selectAll:)
-                               keyEquivalent:@"a"];
-    [editMenu addItem:item];
-    [menubar autorelease];
-
-    [[NSApplication sharedApplication] setMainMenu:menubar];
+// Cut/copy/paste shortcuts only work in the webview if the app has an Edit menu. Add one to
+// the existing main menu, unless the app already has its own.
+static void add_edit_menu(void) {
+  NSMenu *menubar = [NSApp mainMenu];
+  if (!menubar) {
+    menubar = [[[NSMenu alloc] initWithTitle:@""] autorelease];
+    // The first item of the main menu is the application menu.
+    NSMenuItem *appItem = [[[NSMenuItem alloc] initWithTitle:@""
+                                                      action:nil
+                                               keyEquivalent:@""] autorelease];
+    [appItem setSubmenu:[[[NSMenu alloc] initWithTitle:@""] autorelease]];
+    [menubar addItem:appItem];
+    [NSApp setMainMenu:menubar];
   }
+  if ([menubar itemWithTitle:@"Edit"])
+    return;
+
+  NSMenu *editMenu = [[[NSMenu alloc] initWithTitle:@"Edit"] autorelease];
+  [editMenu addItemWithTitle:@"Cut" action:@selector(cut:) keyEquivalent:@"x"];
+  [editMenu addItemWithTitle:@"Copy"
+                      action:@selector(copy:)
+               keyEquivalent:@"c"];
+  [editMenu addItemWithTitle:@"Paste"
+                      action:@selector(paste:)
+               keyEquivalent:@"v"];
+  [editMenu addItemWithTitle:@"Select All"
+                      action:@selector(selectAll:)
+               keyEquivalent:@"a"];
+
+  NSMenuItem *editItem = [[[NSMenuItem alloc] initWithTitle:@"Edit"
+                                                     action:nil
+                                              keyEquivalent:@""] autorelease];
+  [editItem setSubmenu:editMenu];
+  [menubar addItem:editItem];
 }
 
 void make_delegate(NSWindow *child, NSWindow *parent, int add_menu) {
   [parent setDelegate:(id)child];
   [child orderWindow:NSWindowAbove relativeTo:[parent windowNumber]];
-  Method old_method =
-      class_getInstanceMethod([child class], @selector(canBecomeKeyWindow));
-  Method new_method =
-      class_getInstanceMethod([child class], @selector(my_canBecomeKeyWindow));
-  assert(new_method);
-  method_exchangeImplementations(old_method, new_method);
+  // Swap the implementations only once: doing it again for a second webview would
+  // restore the original canBecomeKeyWindow.
+  static BOOL swizzled = NO;
+  if (!swizzled) {
+    Method old_method =
+        class_getInstanceMethod([child class], @selector(canBecomeKeyWindow));
+    Method new_method = class_getInstanceMethod(
+        [child class], @selector(my_canBecomeKeyWindow));
+    assert(old_method && new_method);
+    method_exchangeImplementations(old_method, new_method);
+    swizzled = YES;
+  }
   [child setIgnoresMouseEvents:NO];
   [child makeKeyAndOrderFront:nil];
-  add_nsmenu(add_menu);
+  if (add_menu)
+    add_edit_menu();
 }
 
 void my_close_win(NSWindow *win) {

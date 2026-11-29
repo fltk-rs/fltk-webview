@@ -1,6 +1,3 @@
-extern crate fltk;
-extern crate tinyjson;
-
 use fltk::{app, prelude::*, window};
 use fltk_webview::*;
 use tinyjson::JsonValue;
@@ -32,7 +29,7 @@ fn main() {
 
     let wv = Webview::create(true, &mut wv_win);
     wv.set_html(HTML).unwrap();
-    wv.bind("add", |seq, content| {
+    wv.bind("add", |wv, seq, content| {
         println!("{}, {}", seq, content);
         let parsed: JsonValue = content.parse().unwrap();
         let val1: &f64 = parsed[0].get().unwrap();
@@ -41,14 +38,16 @@ fn main() {
         // currenyly still not valid on MS Edge as well as the official for window.onload = function() {..},
         // binding (on first load window evaluation), but working fine on webkit.
         wv.return_(seq, 0, &ret.to_string()).unwrap();
-    }).unwrap();
+    })
+    .unwrap();
 
-    wv.bind("say_hello", |seq, content| {
+    wv.bind("say_hello", |wv, seq, content| {
         println!("{}, {}", seq, content);
         let parsed: JsonValue = content.parse().unwrap();
         let val: &String = parsed[0].get().unwrap();
         wv.return_(seq, 0, &format!("\"Hello {}\"", val)).unwrap();
-    }).unwrap();
+    })
+    .unwrap();
 
     app.run().unwrap();
 }

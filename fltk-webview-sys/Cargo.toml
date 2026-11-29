@@ -1,6 +1,6 @@
 [package]
 name = "fltk-webview-sys"
-version = "0.4.3"
+version = "0.5.0"
 authors = [
   "MoAlyousef <mohammed.alyousef@neurosrg.com>",
   "Adia Robbie <adyaro37@gmail.com>",
@@ -15,10 +15,10 @@ readme = "../README.md"
 license = "MIT"
 
 [dependencies]
-wv = "0.2.1"
+wv = "0.3.1"
+# A direct dependency so that build.rs gets the header locations (DEP_WV_*).
+wv-sys = "0.3"
 
 [build-dependencies]
 pkg-config = "0.3"
 cc = "1"
-serde = { version = "1", features = ["derive"] }
-serde_json = "1"

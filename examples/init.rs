@@ -1,6 +1,3 @@
-extern crate fltk;
-extern crate tinyjson;
-
 use fltk::{app, button, prelude::*, window};
 use fltk_webview::*;
 
@@ -26,11 +23,14 @@ fn main() {
         result.innerText = "works";
     };
     "#,
-    ).unwrap();
+    )
+    .unwrap();
 
     wv.set_html(HTML).unwrap();
 
-    btn.set_callback(move |_| { wv.eval("window.change()").unwrap(); });
+    btn.set_callback(move |_| {
+        wv.eval("window.change()").unwrap();
+    });
 
     app.run().unwrap();
 }

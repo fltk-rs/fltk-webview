@@ -1,6 +1,3 @@
-extern crate fltk;
-extern crate tinyjson;
-
 use fltk::{app, prelude::*, window};
 use fltk_webview::*;
 use tinyjson::JsonValue;
@@ -35,7 +32,7 @@ fn main() {
     win.show();
 
     let wv = Webview::create(true, &mut wv_win);
-    wv.bind("addTwo", |seq, content| {
+    wv.bind("addTwo", |wv, seq, content| {
         println!("{}, {}", seq, content);
         let parsed: JsonValue = content.parse().unwrap();
         let val1: &f64 = parsed[0].get().unwrap();
@@ -43,8 +40,10 @@ fn main() {
         wv.eval(&format!(
             "document.getElementById('result').innerText = {}",
             ret
-        )).unwrap();
-    }).unwrap();
+        ))
+        .unwrap();
+    })
+    .unwrap();
 
     wv.set_html(HTML).unwrap();
 

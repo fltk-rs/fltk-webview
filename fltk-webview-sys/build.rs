@@ -1,92 +1,61 @@
-#![allow(dead_code)]
-use serde::Deserialize;
+use std::env;
 use std::path::PathBuf;
-use std::process::Command;
 
 fn main() {
     println!("cargo:rerun-if-changed=src/gtk_helper.c");
     println!("cargo:rerun-if-changed=src/cocoa_helper.m");
     println!("cargo:rerun-if-changed=src/win32_helper.c");
 
-    #[cfg(target_os = "macos")]
-    compile_cocoa_helper();
-
-    #[cfg(target_os = "linux")]
-    compile_gtk_helper();
-
-    #[cfg(target_os = "windows")]
-    compile_win32_helper();
+    // cfg!(target_os) in a build script describes the host, so ask cargo for the target.
+    let target_os = env::var("CARGO_CFG_TARGET_OS").unwrap();
+    match target_os.as_str() {
+        "macos" => compile_cocoa_helper(),
+        "windows" => compile_win32_helper(),
+        _ => compile_gtk_helper(),
+    }
 }
 
-#[cfg(target_os = "linux")]
 fn compile_gtk_helper() {
-    let cflags = std::process::Command::new("pkg-config")
-        .args(&["--cflags", "gtk+-3.0"])
-        .output()
-        .expect("Needs pkg-config and gtk installed");
-    let cflags = String::from_utf8_lossy(&cflags.stdout).to_string();
-    let cflags: Vec<&str> = cflags.split_ascii_whitespace().collect();
+    let gtk = pkg_config::Config::new()
+        .cargo_metadata(false)
+        .probe("gtk+-3.0")
+        .expect("pkg-config couldn't find gtk+-3.0, install the GTK 3 development package");
+    let x11 = pkg_config::Config::new()
+        .probe("x11")
+        .expect("pkg-config couldn't find x11, install the X11 development package");
     let mut build = cc::Build::new();
     build.file("src/gtk_helper.c");
-    for flag in cflags {
-        build.flag(flag);
+    build.includes(&gtk.include_paths);
+    build.includes(&x11.include_paths);
+    for (name, value) in &gtk.defines {
+        build.define(name, value.as_deref());
     }
     build.compile("gtkwid");
 }
 
-#[cfg(target_os = "macos")]
 fn compile_cocoa_helper() {
     let mut build = cc::Build::new();
     build.file("src/cocoa_helper.m");
     build.compile("cocoa");
 }
 
-#[cfg(target_os = "windows")]
 fn compile_win32_helper() {
-    let wv_sys_path = find_wv_sys_path();
     let mut build = cc::Build::new();
     build.file("src/win32_helper.c");
-    build.include(&wv_sys_path.join("libs\\include"));
-    build.include(&wv_sys_path.join("webview\\core\\include"));
+    build.include(wv_sys_path("DEP_WV_WEBVIEW2_INCLUDE"));
+    build.include(wv_sys_path("DEP_WV_INCLUDE"));
     build.compile("windows");
 }
 
-#[derive(Debug, Deserialize)]
-struct Metadata {
-    packages: Vec<Package>,
-}
-#[derive(Debug, Deserialize)]
-struct Package {
-    name: String,
-    manifest_path: PathBuf,
-}
-
-fn find_wv_sys_path() -> PathBuf {
-    let output = Command::new("cargo")
-        .arg("metadata")
-        .output()
-        .expect("Failed to run cargo metadata");
-
-    let metadata: Metadata =
-        serde_json::from_slice(&output.stdout).expect("Failed to parse cargo metadata");
-
-    let wv_sys_pkg = metadata
-        .packages
-        .into_iter()
-        .find(|pkg| pkg.name == "wv-sys")
-        .expect("Could not find 'wv-sys' package in metadata");
-
-    let path = wv_sys_pkg
-        .manifest_path
-        .parent()
-        .expect("manifest_path has no parent");
-
-    if !path.exists() {
-        panic!(
-            "Failed to find headers at: {}. wv-sys internal layout may have changed.",
-            path.display()
-        );
-    }
-
-    path.to_path_buf()
+/// A header directory exported by the wv-sys build script.
+fn wv_sys_path(var: &str) -> PathBuf {
+    let path = env::var_os(var)
+        .map(PathBuf::from)
+        .unwrap_or_else(|| panic!("{} isn't set, wv-sys 0.3 or later is required", var));
+    assert!(
+        path.exists(),
+        "wv-sys headers not found at {}",
+        path.display()
+    );
+    path
 }

@@ -23,7 +23,7 @@ fn main() {
     win.make_resizable(true);
     win.show();
 
-    let mut wv = Webview::create(true, &mut wv_win);
+    let wv = Webview::create(true, &mut wv_win);
     wv.init(
         r#"
     var counter = (s) => {
@@ -31,7 +31,8 @@ fn main() {
         result.innerText = s;
     };
     "#,
-    ).unwrap();
+    )
+    .unwrap();
     wv.set_html(HTML).unwrap();
 
     let (s, r) = app::channel::<i32>();
@@ -44,7 +45,8 @@ fn main() {
                 count += 1;
             }
         });
-    }).unwrap();
+    })
+    .unwrap();
 
     while app.wait() {
         if let Some(count) = r.recv() {
